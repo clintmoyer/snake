@@ -1,5 +1,6 @@
 #include <ncurses.h>
 #include <stdlib.h>
+#include <time.h>
 
 #define MAX_SNAKE_LENGTH 100
 #define DELAY 100
@@ -20,6 +21,13 @@ typedef struct {
     int direction;
 } Snake;
 
+/* Game state */
+typedef struct {
+    Point food;
+    int max_y;
+    int max_x;
+} Game;
+
 /* Initialize snake at starting position */
 void init_snake(Snake *snake, int start_y, int start_x)
 {
@@ -30,6 +38,65 @@ void init_snake(Snake *snake, int start_y, int start_x)
     for (int i = 0; i < snake->length; i++) {
         snake->body[i].y = start_y;
         snake->body[i].x = start_x - i;
+    }
+}
+
+/* Spawn food at random location */
+void spawn_food(Game *game, const Snake *snake)
+{
+    int valid;
+    do {
+        valid = 1;
+        game->food.y = (rand() % (game->max_y - 2)) + 1;
+        game->food.x = (rand() % (game->max_x - 2)) + 1;
+
+        /* Make sure food doesn't spawn on snake */
+        for (int i = 0; i < snake->length; i++) {
+            if (game->food.y == snake->body[i].y &&
+                game->food.x == snake->body[i].x) {
+                valid = 0;
+                break;
+            }
+        }
+    } while (!valid);
+}
+
+/* Check if snake collides with walls */
+int check_wall_collision(const Snake *snake, const Game *game)
+{
+    int head_y = snake->body[0].y;
+    int head_x = snake->body[0].x;
+
+    return (head_y <= 0 || head_y >= game->max_y - 1 ||
+            head_x <= 0 || head_x >= game->max_x - 1);
+}
+
+/* Check if snake collides with itself */
+int check_self_collision(const Snake *snake)
+{
+    for (int i = 1; i < snake->length; i++) {
+        if (snake->body[0].y == snake->body[i].y &&
+            snake->body[0].x == snake->body[i].x) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Check if snake eats food */
+int check_food_collision(const Snake *snake, const Game *game)
+{
+    return (snake->body[0].y == game->food.y &&
+            snake->body[0].x == game->food.x);
+}
+
+/* Grow the snake by one segment */
+void grow_snake(Snake *snake)
+{
+    if (snake->length < MAX_SNAKE_LENGTH) {
+        /* Add segment at tail position */
+        snake->body[snake->length] = snake->body[snake->length - 1];
+        snake->length++;
     }
 }
 
@@ -101,11 +168,21 @@ void draw_snake(const Snake *snake)
     }
 }
 
+/* Draw food on screen */
+void draw_food(const Game *game)
+{
+    mvaddch(game->food.y, game->food.x, '*');
+}
+
 int main(void)
 {
     Snake snake;
+    Game game;
     int running = 1;
     int key;
+
+    /* Seed random number generator */
+    srand(time(NULL));
 
     /* Initialize ncurses */
     initscr();
@@ -116,11 +193,13 @@ int main(void)
     timeout(DELAY);
 
     /* Get terminal dimensions */
-    int max_y, max_x;
-    getmaxyx(stdscr, max_y, max_x);
+    getmaxyx(stdscr, game.max_y, game.max_x);
 
     /* Initialize snake at center of screen */
-    init_snake(&snake, max_y / 2, max_x / 2);
+    init_snake(&snake, game.max_y / 2, game.max_x / 2);
+
+    /* Spawn initial food */
+    spawn_food(&game, &snake);
 
     /* Game loop */
     while (running) {
@@ -132,6 +211,9 @@ int main(void)
 
         /* Display info */
         mvprintw(0, 2, " Snake - Press 'q' to quit ");
+
+        /* Draw food */
+        draw_food(&game);
 
         /* Draw snake */
         draw_snake(&snake);
@@ -147,6 +229,20 @@ int main(void)
 
         /* Move snake */
         move_snake(&snake);
+
+        /* Check food collision */
+        if (check_food_collision(&snake, &game)) {
+            grow_snake(&snake);
+            spawn_food(&game, &snake);
+        }
+
+        /* Check wall collision */
+        if (check_wall_collision(&snake, &game))
+            running = 0;
+
+        /* Check self collision */
+        if (check_self_collision(&snake))
+            running = 0;
     }
 
     /* Cleanup ncurses */
