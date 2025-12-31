@@ -26,6 +26,8 @@ typedef struct {
     Point food;
     int max_y;
     int max_x;
+    int score;
+    int game_over;
 } Game;
 
 /* Initialize snake at starting position */
@@ -39,6 +41,13 @@ void init_snake(Snake *snake, int start_y, int start_x)
         snake->body[i].y = start_y;
         snake->body[i].x = start_x - i;
     }
+}
+
+/* Initialize game state */
+void init_game(Game *game)
+{
+    game->score = 0;
+    game->game_over = 0;
 }
 
 /* Spawn food at random location */
@@ -174,6 +183,18 @@ void draw_food(const Game *game)
     mvaddch(game->food.y, game->food.x, '*');
 }
 
+/* Display game over screen */
+void show_game_over(const Game *game)
+{
+    int center_y = game->max_y / 2;
+    int center_x = game->max_x / 2;
+
+    mvprintw(center_y - 2, center_x - 5, "GAME OVER");
+    mvprintw(center_y, center_x - 8, "Final Score: %d", game->score);
+    mvprintw(center_y + 2, center_x - 12, "Press 'r' to restart");
+    mvprintw(center_y + 3, center_x - 10, "Press 'q' to quit");
+}
+
 int main(void)
 {
     Snake snake;
@@ -195,7 +216,8 @@ int main(void)
     /* Get terminal dimensions */
     getmaxyx(stdscr, game.max_y, game.max_x);
 
-    /* Initialize snake at center of screen */
+    /* Initialize game and snake */
+    init_game(&game);
     init_snake(&snake, game.max_y / 2, game.max_x / 2);
 
     /* Spawn initial food */
@@ -209,8 +231,26 @@ int main(void)
         /* Draw border */
         box(stdscr, 0, 0);
 
-        /* Display info */
-        mvprintw(0, 2, " Snake - Press 'q' to quit ");
+        if (game.game_over) {
+            /* Show game over screen */
+            show_game_over(&game);
+            refresh();
+
+            /* Handle game over input */
+            key = getch();
+            if (key == 'q' || key == 'Q') {
+                running = 0;
+            } else if (key == 'r' || key == 'R') {
+                /* Restart game */
+                init_game(&game);
+                init_snake(&snake, game.max_y / 2, game.max_x / 2);
+                spawn_food(&game, &snake);
+            }
+            continue;
+        }
+
+        /* Display score */
+        mvprintw(0, 2, " Snake | Score: %d | 'q' to quit ", game.score);
 
         /* Draw food */
         draw_food(&game);
@@ -233,16 +273,17 @@ int main(void)
         /* Check food collision */
         if (check_food_collision(&snake, &game)) {
             grow_snake(&snake);
+            game.score += 10;
             spawn_food(&game, &snake);
         }
 
         /* Check wall collision */
         if (check_wall_collision(&snake, &game))
-            running = 0;
+            game.game_over = 1;
 
         /* Check self collision */
         if (check_self_collision(&snake))
-            running = 0;
+            game.game_over = 1;
     }
 
     /* Cleanup ncurses */
